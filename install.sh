@@ -174,7 +174,8 @@ fix_compaudit() {
   while IFS= read -r dir; do
     [ -n "$dir" ] || continue
     say "compaudit: removing group/other write from $dir"
-    run chmod g-w,o-w "$dir"
+    # compaudit also flags dirs we don't own, where chmod fails; don't abort the install over it.
+    run chmod g-w,o-w "$dir" || say "compaudit: could not fix $dir (not owned by you?); fix it by hand"
   done < <(HOMEBREW_PREFIX="${HOMEBREW_PREFIX:-$(brew --prefix)}" zsh -fc '
     fpath=($HOMEBREW_PREFIX/share/zsh-completions(N/) $HOMEBREW_PREFIX/share/zsh/site-functions(N/) $fpath)
     autoload -Uz compaudit
