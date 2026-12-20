@@ -158,6 +158,28 @@ ensure_brew() {
     say "brew bundle (Brewfile.extras)"
     run brew bundle install --no-upgrade --file="$WORKSTATION_DIR/Brewfile.extras"
   fi
+  fix_compaudit
+}
+
+# Homebrew can leave its share/ dirs group-writable (group admin), and brew
+# updates can put the bit back. zsh's compinit then treats the completion dirs
+# under them as insecure and prompts at every login ("compinit: insecure
+# directories…"). Drop group/other write from whatever compaudit flags, using
+# the same Homebrew completion dirs zsh/completion.zsh adds to fpath. A clean
+# audit prints nothing, so re-running changes nothing.
+fix_compaudit() {
+  command -v zsh >/dev/null 2>&1 || return 0
+  local dir
+  # compaudit prints its header on stderr and one insecure path per line on stdout.
+  while IFS= read -r dir; do
+    [ -n "$dir" ] || continue
+    say "compaudit: removing group/other write from $dir"
+    # compaudit also flags dirs we don't own, where chmod fails; don't abort the install over it.
+    run chmod g-w,o-w "$dir" || say "compaudit: could not fix $dir (not owned by you?); fix it by hand"
+  done < <(HOMEBREW_PREFIX="${HOMEBREW_PREFIX:-$(brew --prefix)}" zsh -fc '
+    fpath=($HOMEBREW_PREFIX/share/zsh-completions(N/) $HOMEBREW_PREFIX/share/zsh/site-functions(N/) $fpath)
+    autoload -Uz compaudit
+    compaudit' 2>/dev/null || true)
 }
 
 # --- 4. Symlinks -------------------------------------------------------------

@@ -15,11 +15,25 @@ fi
 
 # compinit is slow when it re-audits every start; do the full check at most
 # once a day and trust the cache (-C) otherwise.
-autoload -Uz compinit
+#
+# The full check runs compaudit first. A plain compinit would stop at a y/n
+# "insecure directories" prompt when something in fpath is group- or
+# world-writable (Homebrew's share/ dir after some updates), and answering n
+# leaves compdef undefined. Instead, name the dirs and the fix in one line and
+# skip them (-i) for this shell. Not -u: that would load from them anyway.
+autoload -Uz compinit compaudit
 () {
   setopt localoptions extendedglob   # for the (#q…) age qualifier below
+  local -a insecure
   if [[ -n ${ZDOTDIR:-$HOME}/.zcompdump(#qN.mh+24) ]]; then
-    compinit        # dump older than 24h: full check, rewrite it
+    # dump older than 24h: full check, rewrite it
+    insecure=(${(f)"$(compaudit 2>/dev/null)"})
+    if (( $#insecure )); then
+      print -u2 "zsh: skipping insecure completion dirs: ${(j:, :)insecure} — fix: chmod g-w,o-w ${(q)insecure}"
+      compinit -i
+    else
+      compinit
+    fi
   else
     compinit -C     # fresh (or missing) dump: skip the audit; a missing dump is still written
   fi
